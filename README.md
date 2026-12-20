@@ -11,7 +11,7 @@ Weight stages for PengVIn, with an in-game menu. Your character's body moves thr
 - **Body changes**: *Smooth* changes the body one point at a time. *Stage jumps* changes it only when a new stage is reached.
 - **In-game menu**: F8 (F7 or F6 can be chosen instead), or **D-pad Down + X** on a controller.
 - **HUD badge** showing the stage, weight and progress to the next stage. A message appears when you reach a new stage (each can be turned off).
-- **Per character**: Jason and Lucia each keep their own weight, saved in `.pengvin/data/6weight/weights.txt`. **Reset** puts back the weight the game had when 6Weight first saw that character.
+- **Per character**: Jason and Lucia each keep their own weight, saved in `.pengvin/data/6Weight/weights.txt`. **Reset** puts back the weight the game had when 6Weight first saw that character.
 - Every setting is also in **Pause → Settings → PengVIn → Mods → 6Weight**.
 
 ## Menu controls
@@ -43,7 +43,7 @@ Without the folder argument, `./build.sh` only builds the package in `dist/6Weig
 
 ## Custom stages
 
-Copy `stages.example.txt` to `stages.txt` next to `mod.toml` (or into `.pengvin/data/6weight/`). Each line is `<Weight 0-100> <name>`, and you can add as many lines as you like. While `stages.txt` exists, the *Number of stages* setting is ignored.
+Copy `stages.example.txt` to `stages.txt` next to `mod.toml` (or into `.pengvin/data/6Weight/`). Each line is `<Weight 0-100> <name>`, and you can add as many lines as you like. While `stages.txt` exists, the *Number of stages* setting is ignored.
 
 ```text
 0    Slim
@@ -58,7 +58,7 @@ Copy `stages.example.txt` to `stages.txt` next to `mod.toml` (or into `.pengvin/
 - Built for title build 1.0.2.1, using the same native hashes as Villain Wear and Kerosene.
 - Other characters (model swaps) get the weight on the ped only, and it isn't stored for them.
 - If the game puts its own weight back (a cutscene, a ped rebuild), 6Weight writes it again within about half a second.
-- The log is in `.pengvin/logs/6weight.log`.
+- The log is in `.pengvin/logs/6Weight.log`.
 
 ## License
 
