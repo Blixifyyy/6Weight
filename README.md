@@ -56,7 +56,7 @@ Copy `stages.example.txt` to `stages.txt` next to `mod.toml` (or into `.pengvin/
 ## Notes
 
 - Built for title build 1.0.2.1, using the same native hashes as Villain Wear and Kerosene.
-- Other characters (model swaps) get the weight on the ped only, and it isn't stored for them.
+- Other characters (model swaps) get the weight on the ped only, and all share one saved weight.
 - If the game puts its own weight back (a cutscene, a ped rebuild), 6Weight writes it again within about half a second.
 - The log is in `.pengvin/logs/6Weight.log`.
 
