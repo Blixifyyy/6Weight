@@ -42,7 +42,7 @@ The menu's bottom line always shows your current open/close binding.
 
 ## Install
 
-You need Rust (rustup) and Git. The PengVIn mod crate is fetched from PengVIn's Radicle repository when you build.
+You need Rust (rustup) and Git. The PengVIn mod crate is fetched from the official PengVIn Radicle repository (`rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b`) when you build.
 
 ```sh
 git clone <this repo> 6Weight

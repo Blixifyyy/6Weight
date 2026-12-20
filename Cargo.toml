@@ -12,10 +12,10 @@ name = "six_weight"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# PengVIn's mod ABI crate, from PengVIn's Radicle repository.
+# PengVIn's mod ABI crate, from the official PengVIn Radicle repository (rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b).
 # To build against a local PengVIn checkout instead, use:
 #   pengvin-mod = { path = "/path/to/PengVIn/crates/pengvin-mod" }
-pengvin-mod = { git = "https://seed.radicle.at/zB4bz9JspSSoPTgMhJ3KBBP4Qftk.git", branch = "main" }
+pengvin-mod = { git = "https://seed.radicle.at/z2K8fticzSEZb5PF9YDFk2GHY3V3b.git", branch = "main" }
 
 [profile.release]
 panic = "unwind"

@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "pengvin-mod"
 version = "0.3.0"
-source = "git+https://seed.radicle.at/zB4bz9JspSSoPTgMhJ3KBBP4Qftk.git?branch=main#bd66bedcb0c35edd55cee7e90a3a0a9e207dce47"
+source = "git+https://seed.radicle.at/z2K8fticzSEZb5PF9YDFk2GHY3V3b.git?branch=main#bd66bedcb0c35edd55cee7e90a3a0a9e207dce47"
 
 [[package]]
 name = "six-weight"
