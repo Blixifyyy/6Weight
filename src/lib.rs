@@ -14,16 +14,17 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use pengvin_mod::actions::{ActionId, KeyChord, PadChord};
 use pengvin_mod::config::ConfigId;
 use pengvin_mod::input::{
     MOD_SHIFT, PAD_A, PAD_ALL_BUTTONS, PAD_B, PAD_DPAD_DOWN, PAD_DPAD_LEFT, PAD_DPAD_RIGHT, PAD_DPAD_UP,
-    PAD_LEFT_SHOULDER, PAD_RIGHT_SHOULDER, PAD_X, Pad, VK_BACK, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT,
-    VK_UP,
+    PAD_LEFT_SHOULDER, PAD_RIGHT_SHOULDER, PAD_X, Pad, VK_BACK, VK_DOWN, VK_ESCAPE, VK_F8, VK_LEFT, VK_RETURN,
+    VK_RIGHT, VK_UP,
 };
 use pengvin_mod::overlay::Overlay;
 use pengvin_mod::{Host, LogLevel, NativeMod, declare_mod};
 
-use logic::{Effect, Input, MENU_KEY_VKS, MENU_KEYS, MODE_NAMES, Menu, Mode, STYLE_NAMES, Settings, Stages, Style};
+use logic::{Effect, Input, MODE_NAMES, Menu, Mode, STYLE_NAMES, Settings, Stages, Style};
 
 // Natives for title build 1.0.2.1 (the same hashes Villain Wear and Kerosene use).
 const N_PLAYER_PED_ID: u64 = 0x6471_F11F_F69D_8A77;
@@ -47,7 +48,9 @@ const CHECK_FRAMES: u32 = 30;
 const SAVE_EVERY: Duration = Duration::from_secs(5);
 const PAD_REPEAT_FIRST: Duration = Duration::from_millis(380);
 const PAD_REPEAT_NEXT: Duration = Duration::from_millis(110);
-const OPEN_CHORD: u32 = PAD_DPAD_DOWN | PAD_X;
+/// Default menu hotkeys; both can be rebound in Pause > Settings > PengVIn > Mods.
+const DEFAULT_KEY: KeyChord = KeyChord::key(VK_F8);
+const DEFAULT_PAD: PadChord = PadChord::new(PAD_DPAD_DOWN | PAD_X);
 
 type Ped = [u64; 2];
 
@@ -55,7 +58,6 @@ type Ped = [u64; 2];
 struct PadState {
     held: u32,
     repeat_at: Option<Instant>,
-    chord_latched: bool,
 }
 
 struct State {
@@ -78,6 +80,10 @@ struct State {
     last_save: Instant,
     pad: PadState,
     in_cutscene: bool,
+    /// The menu hotkey as the player has bound it, for the menu's hint line.
+    menu_binding: String,
+    /// Controller buttons of the menu hotkey, kept out of menu navigation.
+    menu_pad: u32,
 }
 
 impl State {
@@ -106,7 +112,9 @@ struct SixWeight {
     host: Host,
     state: Mutex<State>,
     saved_path: PathBuf,
-    cfg: [AtomicU32; 8],
+    cfg: [AtomicU32; 7],
+    /// Hotkey ids: open menu, gain a stage, lose a stage.
+    act: [AtomicU32; 3],
 }
 
 // Indices into `cfg`.
@@ -117,7 +125,8 @@ const C_MINUTES: usize = 3;
 const C_PAUSED: usize = 4;
 const C_HUD: usize = 5;
 const C_TOASTS: usize = 6;
-const C_KEY: usize = 7;
+
+const A_MENU: usize = 0;
 
 impl SixWeight {
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -207,7 +216,6 @@ impl SixWeight {
         let _ = c.set_bool(self.id(C_PAUSED), s.paused);
         let _ = c.set_bool(self.id(C_HUD), s.hud);
         let _ = c.set_bool(self.id(C_TOASTS), s.toasts);
-        let _ = c.set_choice(self.id(C_KEY), s.menu_key);
     }
 
     fn menu_input(&self, input: Input) {
@@ -215,6 +223,16 @@ impl SixWeight {
         let st = &mut *st;
         let fx = st.menu.input(input, &mut st.settings, &st.stages, &mut st.level);
         st.apply_effect(fx);
+    }
+
+    /// Gain (`dir > 0`) or lose one stage from a hotkey.
+    fn step_stage(&self, dir: i32) {
+        let mut st = self.lock();
+        if st.character.is_none() {
+            return;
+        }
+        st.level = logic::step_stage(st.level, &st.stages, dir);
+        st.level_dirty = true;
     }
 
     fn toggle_menu(&self) {
@@ -257,6 +275,7 @@ impl NativeMod for SixWeight {
             host,
             saved_path,
             cfg: Default::default(),
+            act: Default::default(),
             state: Mutex::new(State {
                 settings,
                 custom,
@@ -274,6 +293,8 @@ impl NativeMod for SixWeight {
                 last_save: Instant::now(),
                 pad: PadState::default(),
                 in_cutscene: false,
+                menu_binding: "F8".to_owned(),
+                menu_pad: DEFAULT_PAD.buttons,
             }),
         })
     }
@@ -341,16 +362,6 @@ impl NativeMod for SixWeight {
                 user,
             )
             .ok_or_else(|| fail("toasts"))?,
-            c.register_choice(
-                "menu_key",
-                "Menu key",
-                "Opens the 6Weight menu (D-pad Down + X on a controller).",
-                MENU_KEYS,
-                d.menu_key,
-                Some(on_choice),
-                user,
-            )
-            .ok_or_else(|| fail("menu_key"))?,
         ];
         for (slot, id) in self.cfg.iter().zip(ids) {
             slot.store(id, Ordering::Release);
@@ -362,6 +373,24 @@ impl NativeMod for SixWeight {
             on_open_button,
             user,
         );
+        // Hotkeys: shown and rebindable (any key or controller chord) under Pause > Settings > PengVIn > Mods.
+        let a = host.actions();
+        let acts = [
+            a.action("menu", "Open / close 6Weight menu")
+                .description("Opens or closes the 6Weight menu.")
+                .default_key(DEFAULT_KEY)
+                .default_pad(DEFAULT_PAD)
+                .on_trigger(on_menu_hotkey, user),
+            a.action("gain_stage", "Gain a stage")
+                .description("Moves straight to the next heavier stage.")
+                .on_trigger(on_gain_hotkey, user),
+            a.action("lose_stage", "Lose a stage")
+                .description("Moves straight to the next lighter stage.")
+                .on_trigger(on_lose_hotkey, user),
+        ];
+        for (slot, id) in self.act.iter().zip(acts) {
+            slot.store(id.ok_or("6weight: could not register a hotkey")?, Ordering::Release);
+        }
         // Load what the host persisted.
         let mut st = self.lock();
         st.settings = Settings {
@@ -372,7 +401,6 @@ impl NativeMod for SixWeight {
             paused: c.get_bool(ids[C_PAUSED]),
             hud: c.get_bool(ids[C_HUD]),
             toasts: c.get_bool(ids[C_TOASTS]),
-            menu_key: c.get_choice(ids[C_KEY]).min(MENU_KEYS.len() as u32 - 1),
         };
         st.rebuild_stages();
         Ok(())
@@ -388,6 +416,16 @@ impl NativeMod for SixWeight {
             drop(guard);
             self.push_config(&s);
             return;
+        }
+        if frame.is_multiple_of(CHECK_FRAMES) {
+            let ext = self.host.actions_ext();
+            let id = self.act[A_MENU].load(Ordering::Acquire);
+            if let Some(text) = ext.format_binding(id).filter(|t| !t.trim().is_empty()) {
+                st.menu_binding = text;
+            }
+            if let Some((_, pad)) = ext.get_binding(id) {
+                st.menu_pad = pad.buttons;
+            }
         }
         if !player_ready {
             st.character = None;
@@ -513,8 +551,10 @@ impl NativeMod for SixWeight {
                 let v = if sel && !value.is_empty() { format!("\u{2039} {value} \u{203a}") } else { value.clone() };
                 surface.text(x + w - 22.0 * u, ty, &v, 0.95 * u, white, 2);
             }
-            let key = MENU_KEYS[st.settings.menu_key as usize % MENU_KEYS.len()];
-            let hint = format!("Arrows / D-pad  \u{00b7}  Shift or LB/RB = big steps  \u{00b7}  {key} / B closes");
+            let hint = format!(
+                "Arrows / D-pad  \u{00b7}  Shift or LB/RB = big steps  \u{00b7}  {} or B closes",
+                st.menu_binding
+            );
             surface.text(x + w * 0.5, y + h - 32.0 * u, &hint, 0.75 * u, dim, 1);
         } else if st.settings.hud && st.character.is_some() {
             let label = format!("{}  \u{00b7}  {:.0}", st.stages.label(stage), st.level);
@@ -529,17 +569,8 @@ impl NativeMod for SixWeight {
     }
 
     fn on_key(&self, vk: u8, down: bool, _repeats: u16, modifiers: u8) -> bool {
-        let (open, key) = {
-            let st = self.lock();
-            (st.menu.open, MENU_KEY_VKS[st.settings.menu_key as usize % MENU_KEY_VKS.len()])
-        };
-        if vk == key {
-            if down && _repeats == 0 {
-                self.toggle_menu();
-            }
-            return true;
-        }
-        if !open {
+        // The menu hotkey itself never gets here: the host fires and consumes it first.
+        if !self.lock().menu.open {
             return false;
         }
         let shift = modifiers & MOD_SHIFT != 0;
@@ -570,24 +601,17 @@ impl NativeMod for SixWeight {
         let now = Instant::now();
         let buttons = pad.buttons;
         let mut st = self.lock();
-        let pressed = buttons & !st.pad.held;
+        let mut pressed = buttons & !st.pad.held;
         st.pad.held = buttons;
-
-        // Open / close chord: D-pad Down + X.
-        if buttons & OPEN_CHORD == OPEN_CHORD {
-            if !st.pad.chord_latched {
-                st.pad.chord_latched = true;
-                st.menu.open = !st.menu.open;
-                let open = st.menu.open;
-                drop(st);
-                let _ = self.host.input().focus(open);
-                return OPEN_CHORD;
-            }
-            return if st.menu.open { PAD_ALL_BUTTONS } else { OPEN_CHORD };
-        }
-        st.pad.chord_latched = false;
         if !st.menu.open {
             return 0;
+        }
+        // While the menu hotkey's controller chord is held (it opens and closes the menu through the
+        // host), its buttons don't also move around the menu.
+        let chord = st.menu_pad;
+        let in_chord = chord != 0 && chord.count_ones() > 1 && buttons & chord == chord;
+        if in_chord {
+            pressed &= !chord;
         }
 
         let dirs = [
@@ -603,7 +627,7 @@ impl NativeMod for SixWeight {
             if pressed & bit != 0 {
                 inputs.push(input);
                 st.pad.repeat_at = Some(now + PAD_REPEAT_FIRST);
-            } else if buttons & bit != 0 && st.pad.repeat_at.is_some_and(|t| now >= t) {
+            } else if !in_chord && buttons & bit != 0 && st.pad.repeat_at.is_some_and(|t| now >= t) {
                 inputs.push(input);
                 st.pad.repeat_at = Some(now + PAD_REPEAT_NEXT);
             }
@@ -689,7 +713,6 @@ unsafe extern "C" fn on_choice(user: usize, id: ConfigId, index: u32) {
         from_host(m, id, |s, w| match w {
             C_MODE => s.mode = Mode::from_index(index),
             C_STYLE => s.style = Style::from_index(index),
-            C_KEY => s.menu_key = index.min(MENU_KEYS.len() as u32 - 1),
             _ => {}
         });
     });
@@ -701,6 +724,18 @@ unsafe extern "C" fn on_open_button(user: usize, _id: ConfigId) {
             m.toggle_menu();
         }
     });
+}
+
+unsafe extern "C" fn on_menu_hotkey(user: usize, _id: ActionId) {
+    with_mod(user, SixWeight::toggle_menu);
+}
+
+unsafe extern "C" fn on_gain_hotkey(user: usize, _id: ActionId) {
+    with_mod(user, |m| m.step_stage(1));
+}
+
+unsafe extern "C" fn on_lose_hotkey(user: usize, _id: ActionId) {
+    with_mod(user, |m| m.step_stage(-1));
 }
 
 declare_mod!(SixWeight);

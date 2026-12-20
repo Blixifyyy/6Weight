@@ -5,12 +5,13 @@
 pub const MIN_RANK: f64 = 0.0;
 pub const MAX_RANK: f64 = 100.0;
 pub const MIN_STAGES: usize = 2;
-pub const MAX_STAGES: usize = 20;
-pub const DEFAULT_STAGES: usize = 6;
+pub const MAX_STAGES: usize = 40;
+pub const DEFAULT_STAGES: usize = 16;
 
 /// Labels spread across however many stages are configured.
-const LABELS: [&str; 10] = [
-    "Slim", "Average", "Soft", "Chubby", "Plump", "Heavy", "Fat", "Very Fat", "Huge", "Immense",
+const LABELS: [&str; 16] = [
+    "Slim", "Lean", "Fit", "Average", "Soft", "Padded", "Chubby", "Plump", "Round", "Heavy", "Stout", "Fat",
+    "Very Fat", "Huge", "Massive", "Immense",
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -131,9 +132,6 @@ impl Style {
     }
 }
 
-pub const MENU_KEYS: &[&str] = &["F8", "F7", "F6"];
-pub const MENU_KEY_VKS: [u8; 3] = [0x77, 0x76, 0x75];
-
 /// User-facing settings, mirrored with the host's typed settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -145,7 +143,6 @@ pub struct Settings {
     pub paused: bool,
     pub hud: bool,
     pub toasts: bool,
-    pub menu_key: u32,
 }
 
 impl Default for Settings {
@@ -158,7 +155,6 @@ impl Default for Settings {
             paused: false,
             hud: true,
             toasts: true,
-            menu_key: 0,
         }
     }
 }
@@ -187,11 +183,22 @@ pub fn body_rank(level: f64, s: &Settings, stages: &Stages) -> i32 {
     r.round().clamp(MIN_RANK, MAX_RANK) as i32
 }
 
+/// The level one stage up (`dir > 0`) or down from `level`. Stepping down from part-way
+/// through a stage lands on that stage's start first.
+pub fn step_stage(level: f64, stages: &Stages, dir: i32) -> f64 {
+    let i = stages.index_of(level) as i32;
+    let at_start = (stages.get(i as usize).rank - level).abs() < 0.5;
+    let target = if dir < 0 && !at_start { i } else { i + dir.signum() };
+    stages.get(target.clamp(0, stages.len() as i32 - 1) as usize).rank
+}
+
 // ---------------------------------------------------------------- menu
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Row {
     Stage,
+    GainStage,
+    LoseStage,
     Weight,
     Mode,
     Speed,
@@ -204,8 +211,10 @@ pub enum Row {
     Close,
 }
 
-pub const ROWS: [Row; 11] = [
+pub const ROWS: [Row; 13] = [
     Row::Stage,
+    Row::GainStage,
+    Row::LoseStage,
     Row::Weight,
     Row::Mode,
     Row::Speed,
@@ -277,12 +286,13 @@ impl Menu {
             }
             _ => match self.row() {
                 Row::Stage => {
-                    let i = stages.index_of(*level) as i32;
-                    // Stepping down from part-way through a stage lands on that stage's start first.
-                    let at_start = (stages.get(i as usize).rank - *level).abs() < 0.5;
-                    let target = if dir < 0 && !at_start { i } else { i + dir };
-                    let target = target.clamp(0, stages.len() as i32 - 1) as usize;
-                    *level = stages.get(target).rank;
+                    *level = step_stage(*level, stages, dir);
+                    fx.level_changed = true;
+                }
+                // Select, left or right all do what the row says.
+                Row::GainStage | Row::LoseStage => {
+                    let dir = if self.row() == Row::GainStage { 1 } else { -1 };
+                    *level = step_stage(*level, stages, dir);
                     fx.level_changed = true;
                 }
                 Row::Weight => {
@@ -344,6 +354,8 @@ impl Menu {
         ROWS.iter()
             .map(|r| match r {
                 Row::Stage => ("Stage", stages.label(stages.index_of(level))),
+                Row::GainStage => ("Gain a stage", next_label(stages, level, 1)),
+                Row::LoseStage => ("Lose a stage", next_label(stages, level, -1)),
                 Row::Weight => ("Weight", format!("{:.0} / 100", level)),
                 Row::Mode => ("Progression", MODE_NAMES[s.mode as usize].to_owned()),
                 Row::Speed => ("Speed", format!("{} min per stage", trim_num(s.minutes_per_stage))),
@@ -360,6 +372,15 @@ impl Menu {
             })
             .collect()
     }
+}
+
+/// What a stage step would reach, or a note at either end.
+fn next_label(stages: &Stages, level: f64, dir: i32) -> String {
+    let to = step_stage(level, stages, dir);
+    if (to - level).abs() < 1e-9 {
+        return if dir > 0 { "Already heaviest".to_owned() } else { "Already lightest".to_owned() };
+    }
+    format!("\u{2192} {}", stages.get(stages.index_of(to)).name)
 }
 
 pub fn trim_num(v: f64) -> String {
@@ -401,6 +422,10 @@ mod tests {
             assert_eq!(s.get(0).rank, 0.0);
             assert_eq!(s.get(n - 1).rank, 100.0);
         }
+        let d = Stages::even(DEFAULT_STAGES);
+        assert_eq!(d.len(), 16);
+        let names: std::collections::HashSet<_> = (0..16).map(|i| d.get(i).name.clone()).collect();
+        assert_eq!(names.len(), 16, "default stages have distinct names");
         let six = Stages::even(6);
         let ranks: Vec<f64> = (0..6).map(|i| six.get(i).rank).collect();
         assert_eq!(ranks, [0.0, 20.0, 40.0, 60.0, 80.0, 100.0]);
@@ -408,6 +433,31 @@ mod tests {
         assert_eq!(six.get(5).name, "Immense");
         assert_eq!(Stages::even(1).len(), 2);
         assert_eq!(Stages::even(99).len(), MAX_STAGES);
+    }
+
+    #[test]
+    fn gain_and_lose_stage_rows() {
+        let stages = Stages::even(6);
+        let mut s = Settings::default();
+        let mut m = Menu { open: true, cursor: 1 };
+        assert_eq!(m.row(), Row::GainStage);
+        let mut level = 30.0;
+        assert!(m.input(Input::Accept, &mut s, &stages, &mut level).level_changed);
+        assert_eq!(level, 40.0);
+        m.input(Input::Left, &mut s, &stages, &mut level);
+        assert_eq!(level, 60.0, "every input on Gain a stage gains");
+        m.cursor = 2;
+        assert_eq!(m.row(), Row::LoseStage);
+        level = 45.0;
+        m.input(Input::Accept, &mut s, &stages, &mut level);
+        assert_eq!(level, 40.0);
+        m.input(Input::Accept, &mut s, &stages, &mut level);
+        assert_eq!(level, 20.0);
+        let lines = m.lines(&s, &stages, 100.0, false);
+        assert_eq!(lines[1].1, "Already heaviest");
+        let lines = m.lines(&s, &stages, 0.0, false);
+        assert_eq!(lines[2].1, "Already lightest");
+        assert_eq!(step_stage(0.0, &stages, 1), 20.0);
     }
 
     #[test]
@@ -484,15 +534,14 @@ mod tests {
         let mut level = 50.0;
         m.input(Input::Up, &mut s, &stages, &mut level);
         assert_eq!(m.row(), Row::Close);
-        m.input(Input::Down, &mut s, &stages, &mut level);
-        m.input(Input::Down, &mut s, &stages, &mut level);
+        m.cursor = ROWS.iter().position(|r| *r == Row::Weight).unwrap();
         assert_eq!(m.row(), Row::Weight);
         m.input(Input::BigRight, &mut s, &stages, &mut level);
         assert_eq!(level, 55.0);
         m.cursor = ROWS.iter().position(|r| *r == Row::StageCount).unwrap();
         let fx = m.input(Input::Right, &mut s, &stages, &mut level);
         assert!(fx.settings_changed);
-        assert_eq!(s.stage_count, 7);
+        assert_eq!(s.stage_count, DEFAULT_STAGES + 1);
         m.cursor = ROWS.iter().position(|r| *r == Row::Mode).unwrap();
         m.input(Input::Left, &mut s, &stages, &mut level);
         assert_eq!(s.mode, Mode::Lose);

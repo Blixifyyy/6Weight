@@ -9,7 +9,7 @@ source = "git+https://seed.radicle.at/zB4bz9JspSSoPTgMhJ3KBBP4Qftk.git?branch=ma
 
 [[package]]
 name = "six-weight"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pengvin-mod",
 ]

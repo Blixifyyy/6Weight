@@ -6,10 +6,11 @@ Weight stages for PengVIn, with an in-game menu. Your character's body moves thr
 
 ## Features
 
-- **Any number of stages**: 6 by default, adjustable from 2 to 20, spread evenly over Weight 0–100. A `stages.txt` file can set your own names and points (see below).
+- **Any number of stages**: 16 by default (Slim, Lean, Fit, Average, Soft, Padded, Chubby, Plump, Round, Heavy, Stout, Fat, Very Fat, Huge, Massive, Immense), adjustable from 2 to 40, spread evenly over Weight 0–100. A `stages.txt` file can set your own names and points (see below).
 - **Progression**: *Manual* keeps the weight you choose. *Gain over time* and *Lose over time* move it while you play, at a speed you set in minutes per stage. Time spent in cutscenes, loading screens or the 6Weight menu doesn't count.
 - **Body changes**: *Smooth* changes the body one point at a time. *Stage jumps* changes it only when a new stage is reached.
-- **In-game menu**: F8 (F7 or F6 can be chosen instead), or **D-pad Down + X** on a controller.
+- **In-game menu**: F8, or **D-pad Down + X** on a controller. Both can be rebound to any key, key combo or controller chord (see *Hotkeys*).
+- **Gain a stage / Lose a stage**: menu rows that jump straight to the next heavier or lighter stage. There are hotkeys for them too, unbound until you set them.
 - **HUD badge** showing the stage, weight and progress to the next stage. A message appears when you reach a new stage (each can be turned off).
 - **Per character**: Jason and Lucia each keep their own weight, saved in `.pengvin/data/6Weight/weights.txt`. **Reset** puts back the weight the game had when 6Weight first saw that character.
 - Every setting is also in **Pause → Settings → PengVIn → Mods → 6Weight**.
@@ -18,14 +19,26 @@ Weight stages for PengVIn, with an in-game menu. Your character's body moves thr
 
 | | Keyboard | Controller |
 |---|---|---|
-| Open / close | F8 | D-pad Down + X |
+| Open / close | F8 (rebindable) | D-pad Down + X (rebindable) |
 | Move | ↑ ↓ | D-pad ↑ ↓ |
 | Change value | ← → | D-pad ← → |
 | Big steps | Shift + ← → | LB / RB |
 | Select | Enter | A |
 | Close | Backspace / Esc | B |
 
-Menu rows: Stage, Weight (fine, ±1 or ±5), Progression, Speed, Body changes, Paused, Number of stages, HUD badge, Stage messages, Reset, Close.
+Menu rows: Stage, Gain a stage, Lose a stage, Weight (fine, ±1 or ±5), Progression, Speed, Body changes, Paused, Number of stages, HUD badge, Stage messages, Reset, Close.
+
+## Hotkeys
+
+Open **Pause → Settings → PengVIn → Mods** and find the 6Weight section. Select a hotkey row, then press the new key, key combo (with Ctrl, Shift or Alt) or controller chord. Esc cancels and Backspace clears. Shared bindings are marked `[Conflict]`.
+
+| Hotkey | Default |
+|---|---|
+| Open / close 6Weight menu | F8 / D-pad Down + X |
+| Gain a stage | unbound |
+| Lose a stage | unbound |
+
+The menu's bottom line always shows your current open/close binding.
 
 ## Install
 
