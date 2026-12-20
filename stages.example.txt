@@ -1,0 +1,13 @@
+# 6Weight custom stages. Copy this file to stages.txt (next to mod.toml) to use it.
+# One stage per line: <Weight 0-100> <name>. As many stages as you like (at least 2).
+# While stages.txt exists, the "Number of stages" setting is ignored.
+0    Slim
+15   Lean
+30   Average
+45   Soft
+55   Chubby
+65   Plump
+75   Heavy
+85   Fat
+93   Very Fat
+100  Immense

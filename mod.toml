@@ -1,0 +1,6 @@
+name = "6Weight"
+version = "0.1.0"
+author = "6Weight"
+description = "Weight stages with gain or loss over time, and an in-game menu (F8, or D-pad Down + X)."
+library = "libsix_weight.so"
+enabled = false

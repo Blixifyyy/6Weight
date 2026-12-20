@@ -1,0 +1,25 @@
+# 6Weight: weight stages and an in-game menu for PengVIn (native mod ABI v1).
+# Build: cargo build --release   (or ./build.sh, which also packages it)
+[package]
+name = "six-weight"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "six_weight"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# PengVIn's mod ABI crate, from PengVIn's Radicle repository.
+# To build against a local PengVIn checkout instead, use:
+#   pengvin-mod = { path = "/path/to/PengVIn/crates/pengvin-mod" }
+pengvin-mod = { git = "https://seed.radicle.at/zB4bz9JspSSoPTgMhJ3KBBP4Qftk.git", branch = "main" }
+
+[profile.release]
+panic = "unwind"
+lto = true
+codegen-units = 1
+
+[workspace]
